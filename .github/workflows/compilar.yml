@@ -1,0 +1,128 @@
+# Compila los programas de radio que usa dvlink para cada tipo de Raspberry
+# y los publica como «release» de este repositorio.
+#
+#  - armv6-trixie: Pi Zero W y Pi 1 (Raspberry Pi OS de 32 bits). No hay
+#    máquinas ARMv6 en GitHub: se imita con QEMU dentro de un sistema
+#    Raspbian trixie de verdad (el mismo compilador que la Raspberry).
+#
+# Cada fuente se compila en su propia máquina, a la vez.
+name: Compilar programas
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [construir.sh, .github/workflows/compilar.yml]
+
+permissions:
+  contents: write
+
+env:
+  RAIZ_VERSION: "1"
+
+jobs:
+  raiz-armv6:
+    name: Sistema Raspbian trixie (armv6)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: ¿Ya está hecho?
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: raiz-armv6.tar
+          key: raiz-armv6-trixie-${{ env.RAIZ_VERSION }}
+      - uses: docker/setup-qemu-action@v3
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          platforms: arm
+      - name: Crear el sistema
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q debootstrap
+          curl -fsSL http://archive.raspbian.org/raspbian.public.key | gpg --dearmor > raspbian.gpg
+          sudo debootstrap --arch=armhf --variant=minbase --keyring="$PWD/raspbian.gpg" \
+            trixie raiz http://raspbian.raspberrypi.com/raspbian /usr/share/debootstrap/scripts/sid
+          sudo cp /etc/resolv.conf raiz/etc/resolv.conf
+          sudo mount --bind /proc raiz/proc
+          sudo chroot raiz apt-get update -q
+          sudo chroot raiz env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+            build-essential git ca-certificates libmosquitto-dev libboost-dev nlohmann-json3-dev libcurl4-openssl-dev
+          sudo chroot raiz apt-get clean
+          sudo umount raiz/proc
+          sudo tar -C raiz -cpf raiz-armv6.tar .
+          sudo chown "$USER" raiz-armv6.tar
+          ls -lh raiz-armv6.tar
+
+  armv6:
+    name: armv6 · ${{ matrix.fuente }}
+    needs: raiz-armv6
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        fuente: [MMDVMHost, DMRGateway, YSFClients, P25Clients, NXDNClients, DAPNETGateway, APRSGateway, Display-Driver, MMDVMCal, DStarGateway, MMDVM_CM]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: raiz-armv6.tar
+          key: raiz-armv6-trixie-${{ env.RAIZ_VERSION }}
+          fail-on-cache-miss: true
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
+      - name: Compilar
+        run: |
+          mkdir raiz && sudo tar -C raiz -xpf raiz-armv6.tar
+          sudo cp /etc/resolv.conf raiz/etc/resolv.conf
+          sudo mount --bind /proc raiz/proc
+          sudo mount --bind /dev raiz/dev
+          sudo cp construir.sh raiz/tmp/construir.sh
+          sudo chroot raiz /bin/bash /tmp/construir.sh "${{ matrix.fuente }}" /tmp/salida
+          sudo umount raiz/dev raiz/proc
+          mkdir -p salida
+          sudo cp -r raiz/tmp/salida/. salida/
+          sudo chown -R "$USER" salida
+          # Comprobar que de verdad son para ARMv6 (Pi Zero W).
+          for f in salida/programas/*; do
+            echo "$(basename "$f"): $(readelf -A "$f" | grep -m1 Tag_CPU_arch: | awk '{print $2}')"
+            readelf -A "$f" | grep -q 'Tag_CPU_arch: v6' || { echo "$f no es ARMv6"; exit 1; }
+          done
+          tar -C salida -czf "${{ matrix.fuente }}-armv6-trixie.tar.gz" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: armv6-${{ matrix.fuente }}
+          path: ${{ matrix.fuente }}-armv6-trixie.tar.gz
+
+  publicar:
+    name: Publicar
+    needs: armv6
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: piezas
+          merge-multiple: true
+      - name: Juntar y publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p junto/armv6
+          for t in piezas/*-armv6-trixie.tar.gz; do tar -C junto/armv6 -xzf "$t"; done
+          cat junto/armv6/VERSION-*.txt | sort > junto/armv6/VERSIONES.txt
+          rm junto/armv6/VERSION-*.txt
+          tar -C junto/armv6 -czf piezas/programas-armv6-trixie.tar.gz programas recursos VERSIONES.txt
+          cp junto/armv6/VERSIONES.txt piezas/VERSIONES-armv6-trixie.txt
+          (cd piezas && sha256sum *.tar.gz > SHA256SUMS)
+          TAG="v$(date -u +%Y%m%d-%H%M)"
+          {
+            echo "Programas de radio compilados para dvlink (código oficial de G4KLX, F4FXL y CA6JAU, licencia GPL)."
+            echo
+            echo "Versiones (Pi Zero W, armv6, trixie):"
+            echo '```'
+            cat junto/armv6/VERSIONES.txt
+            echo '```'
+          } > notas.md
+          gh release create "$TAG" piezas/* --repo "$GITHUB_REPOSITORY" --title "Programas $TAG" --notes-file notas.md
