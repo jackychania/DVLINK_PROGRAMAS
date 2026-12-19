@@ -1,15 +1,29 @@
-# Compila los programas de radio que usa dvlink para cada tipo de Raspberry
+# Compila los programas de radio que usa dvlink para cada tipo de máquina
 # y los publica como «release» de este repositorio.
 #
-#  - armv6-trixie: Pi Zero W y Pi 1 (Raspberry Pi OS de 32 bits). No hay
-#    máquinas ARMv6 en GitHub: se imita con QEMU dentro de un sistema
-#    Raspbian trixie de verdad (el mismo compilador que la Raspberry).
+# Combinaciones (arquitectura-sistema):
+#  - armv6-trixie / armv6-bookworm: Raspberry Pi OS de 32 bits (todas las
+#    Raspberry, también Zero W y Pi 1). Sistema Raspbian de verdad con QEMU.
+#  - armv7-*: Debian de 32 bits (armhf) en otras placas. Con QEMU.
+#  - arm64-*: Raspberry Pi OS / Debian de 64 bits. Máquina ARM de GitHub.
+#  - amd64-*: PC normal con Debian.
 #
-# Cada fuente se compila en su propia máquina, a la vez.
+# Cada día mira si los autores han cambiado algo: solo compila lo que no
+# está ya publicado (fuente + combinación + commit). A mano, con «todo»,
+# lo recompila todo.
+#
+# Nombre de cada pieza: FUENTE-ARQ-SISTEMA-COMMIT.tar.gz
 name: Compilar programas
 
 on:
   workflow_dispatch:
+    inputs:
+      todo:
+        description: Recompilar todo aunque ya esté publicado
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 2 * * *"
   push:
     branches: [main]
     paths: [construir.sh, .github/workflows/compilar.yml]
@@ -17,87 +31,165 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: compilar
+  cancel-in-progress: false
+
 env:
-  RAIZ_VERSION: "1"
+  RAIZ_VERSION: "2"
+  PAQUETES: build-essential git ca-certificates libmosquitto-dev libboost-dev nlohmann-json3-dev libcurl4-openssl-dev
 
 jobs:
-  raiz-armv6:
-    name: Sistema Raspbian trixie (armv6)
+  plan:
+    name: Qué hay que compilar
     runs-on: ubuntu-24.04
+    outputs:
+      matriz: ${{ steps.plan.outputs.matriz }}
+      hay: ${{ steps.plan.outputs.hay }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TODO: ${{ github.event_name == 'push' || inputs.todo == true }}
+        run: |
+          set -euo pipefail
+          FUENTES="MMDVMHost DMRGateway YSFClients P25Clients NXDNClients DAPNETGateway APRSGateway Display-Driver MMDVMCal DStarGateway MMDVM_CM"
+          COMBOS="armv6-trixie armv6-bookworm armv7-trixie armv7-bookworm arm64-trixie arm64-bookworm amd64-trixie amd64-bookworm"
+          # Piezas ya publicadas.
+          : > hechas.txt
+          for p in 1 2 3 4 5 6 7 8 9 10; do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100&page=$p" --jq '.[].assets[].name' | tee -a hechas.txt | wc -l)
+            [ "$n" -gt 0 ] || break
+          done
+          echo '[' > matriz.json; primero=1
+          for f in $FUENTES; do
+            case "$f" in MMDVM_CM) repo=juribeparada/MMDVM_CM ;; *) repo="g4klx/$f" ;; esac
+            commit=$(git ls-remote "https://github.com/$repo" HEAD | cut -c1-7)
+            for c in $COMBOS; do
+              if [ "$TODO" != true ] && grep -qx "$f-$c-$commit.tar.gz" hechas.txt; then continue; fi
+              arq=${c%%-*}; sis=${c#*-}
+              case "$arq" in arm64) maq=ubuntu-24.04-arm ;; *) maq=ubuntu-24.04 ;; esac
+              [ $primero = 1 ] || echo ',' >> matriz.json; primero=0
+              printf '{"fuente":"%s","combo":"%s","arq":"%s","sistema":"%s","maquina":"%s"}' "$f" "$c" "$arq" "$sis" "$maq" >> matriz.json
+              echo "compilar $f $c ($commit)"
+            done
+          done
+          echo ']' >> matriz.json
+          echo "matriz=$(jq -c '{include: .}' matriz.json)" >> "$GITHUB_OUTPUT"
+          echo "hay=$(jq 'length > 0' matriz.json)" >> "$GITHUB_OUTPUT"
+
+  raiz:
+    name: Sistema ${{ matrix.combo }}
+    needs: plan
+    if: needs.plan.outputs.hay == 'true'
+    runs-on: ${{ matrix.maquina }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { combo: armv6-trixie, maquina: ubuntu-24.04 }
+          - { combo: armv6-bookworm, maquina: ubuntu-24.04 }
+          - { combo: armv7-trixie, maquina: ubuntu-24.04 }
+          - { combo: armv7-bookworm, maquina: ubuntu-24.04 }
+          - { combo: arm64-trixie, maquina: ubuntu-24.04-arm }
+          - { combo: arm64-bookworm, maquina: ubuntu-24.04-arm }
+          - { combo: amd64-trixie, maquina: ubuntu-24.04 }
+          - { combo: amd64-bookworm, maquina: ubuntu-24.04 }
     steps:
       - name: ¿Ya está hecho?
         id: cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
-          path: raiz-armv6.tar
-          key: raiz-armv6-trixie-${{ env.RAIZ_VERSION }}
+          path: raiz.tar
+          key: raiz-${{ matrix.combo }}-${{ env.RAIZ_VERSION }}
+          lookup-only: true
       - uses: docker/setup-qemu-action@v3
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.cache.outputs.cache-hit != 'true' && startsWith(matrix.combo, 'armv')
         with:
           platforms: arm
-      - name: Crear el sistema
-        if: steps.cache.outputs.cache-hit != 'true'
+      - name: Crear el sistema (Raspbian)
+        if: steps.cache.outputs.cache-hit != 'true' && startsWith(matrix.combo, 'armv6')
         run: |
+          sis=${{ matrix.combo }}; sis=${sis#*-}
           sudo apt-get update -q
           sudo apt-get install -y -q debootstrap
           curl -fsSL http://archive.raspbian.org/raspbian.public.key | gpg --dearmor > raspbian.gpg
           sudo debootstrap --arch=armhf --variant=minbase --keyring="$PWD/raspbian.gpg" \
-            trixie raiz http://raspbian.raspberrypi.com/raspbian /usr/share/debootstrap/scripts/sid
+            "$sis" raiz http://raspbian.raspberrypi.com/raspbian /usr/share/debootstrap/scripts/sid
           sudo cp /etc/resolv.conf raiz/etc/resolv.conf
           sudo mount --bind /proc raiz/proc
           sudo chroot raiz apt-get update -q
-          sudo chroot raiz env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
-            build-essential git ca-certificates libmosquitto-dev libboost-dev nlohmann-json3-dev libcurl4-openssl-dev
+          sudo chroot raiz env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends $PAQUETES
           sudo chroot raiz apt-get clean
           sudo umount raiz/proc
-          sudo tar -C raiz -cpf raiz-armv6.tar .
-          sudo chown "$USER" raiz-armv6.tar
-          ls -lh raiz-armv6.tar
+          sudo tar -C raiz -cpf raiz.tar .
+          sudo chown "$USER" raiz.tar
+      - name: Crear el sistema (Debian)
+        if: steps.cache.outputs.cache-hit != 'true' && !startsWith(matrix.combo, 'armv6')
+        run: |
+          arq=${{ matrix.combo }}; sis=${arq#*-}; arq=${arq%%-*}
+          case "$arq" in armv7) plat=linux/arm/v7 ;; arm64) plat=linux/arm64 ;; amd64) plat=linux/amd64 ;; esac
+          docker run --platform "$plat" --name raiz "debian:$sis" bash -c \
+            "apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends $PAQUETES && apt-get clean"
+          docker export raiz > raiz.tar
+      - name: Guardar
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: raiz.tar
+          key: raiz-${{ matrix.combo }}-${{ env.RAIZ_VERSION }}
 
-  armv6:
-    name: armv6 · ${{ matrix.fuente }}
-    needs: raiz-armv6
-    runs-on: ubuntu-24.04
+  compilar:
+    name: ${{ matrix.combo }} · ${{ matrix.fuente }}
+    needs: [plan, raiz]
+    if: always() && needs.plan.outputs.hay == 'true' && needs.raiz.result != 'cancelled'
+    runs-on: ${{ matrix.maquina }}
     strategy:
       fail-fast: false
-      matrix:
-        fuente: [MMDVMHost, DMRGateway, YSFClients, P25Clients, NXDNClients, DAPNETGateway, APRSGateway, Display-Driver, MMDVMCal, DStarGateway, MMDVM_CM]
+      matrix: ${{ fromJSON(needs.plan.outputs.matriz) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
-          path: raiz-armv6.tar
-          key: raiz-armv6-trixie-${{ env.RAIZ_VERSION }}
+          path: raiz.tar
+          key: raiz-${{ matrix.combo }}-${{ env.RAIZ_VERSION }}
           fail-on-cache-miss: true
       - uses: docker/setup-qemu-action@v3
+        if: startsWith(matrix.arq, 'armv')
         with:
           platforms: arm
       - name: Compilar
         run: |
-          mkdir raiz && sudo tar -C raiz -xpf raiz-armv6.tar
+          set -euo pipefail
+          mkdir raiz && sudo tar -C raiz -xpf raiz.tar
+          sudo rm -f raiz/etc/resolv.conf
           sudo cp /etc/resolv.conf raiz/etc/resolv.conf
           sudo mount --bind /proc raiz/proc
           sudo mount --bind /dev raiz/dev
-          sudo cp construir.sh raiz/tmp/construir.sh
+          sudo mkdir -p raiz/tmp && sudo cp construir.sh raiz/tmp/construir.sh
           sudo chroot raiz /bin/bash /tmp/construir.sh "${{ matrix.fuente }}" /tmp/salida
           sudo umount raiz/dev raiz/proc
           mkdir -p salida
           sudo cp -r raiz/tmp/salida/. salida/
           sudo chown -R "$USER" salida
-          # Comprobar que de verdad son para ARMv6 (Pi Zero W).
-          for f in salida/programas/*; do
-            echo "$(basename "$f"): $(readelf -A "$f" | grep -m1 Tag_CPU_arch: | awk '{print $2}')"
-            readelf -A "$f" | grep -q 'Tag_CPU_arch: v6' || { echo "$f no es ARMv6"; exit 1; }
-          done
-          tar -C salida -czf "${{ matrix.fuente }}-armv6-trixie.tar.gz" .
+          if [ "${{ matrix.arq }}" = armv6 ]; then
+            # Comprobar que de verdad son para ARMv6 (Pi Zero W y Pi 1).
+            for f in salida/programas/*; do
+              readelf -A "$f" | grep -q 'Tag_CPU_arch: v6' || { echo "$f no es ARMv6"; exit 1; }
+            done
+          fi
+          file salida/programas/*
+          commit=$(awk '{print $2}' salida/VERSION-*.txt)
+          tar -C salida -czf "${{ matrix.fuente }}-${{ matrix.combo }}-$commit.tar.gz" .
       - uses: actions/upload-artifact@v4
         with:
-          name: armv6-${{ matrix.fuente }}
-          path: ${{ matrix.fuente }}-armv6-trixie.tar.gz
+          name: ${{ matrix.combo }}-${{ matrix.fuente }}
+          path: ${{ matrix.fuente }}-${{ matrix.combo }}-*.tar.gz
 
   publicar:
     name: Publicar
-    needs: armv6
+    needs: compilar
+    if: always() && needs.compilar.result != 'skipped'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -108,21 +200,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
-          mkdir -p junto/armv6
-          for t in piezas/*-armv6-trixie.tar.gz; do tar -C junto/armv6 -xzf "$t"; done
-          cat junto/armv6/VERSION-*.txt | sort > junto/armv6/VERSIONES.txt
-          rm junto/armv6/VERSION-*.txt
-          tar -C junto/armv6 -czf piezas/programas-armv6-trixie.tar.gz programas recursos VERSIONES.txt
-          cp junto/armv6/VERSIONES.txt piezas/VERSIONES-armv6-trixie.txt
+          set -euo pipefail
+          ls piezas/*.tar.gz >/dev/null 2>&1 || { echo "Nada que publicar"; exit 0; }
+          : > notas.md
+          echo "Programas de radio compilados para dvlink (código oficial de G4KLX, F4FXL y CA6JAU, licencia GPL)." >> notas.md
+          for c in armv6-trixie armv6-bookworm armv7-trixie armv7-bookworm arm64-trixie arm64-bookworm amd64-trixie amd64-bookworm; do
+            ls piezas/*-"$c"-*.tar.gz >/dev/null 2>&1 || continue
+            rm -rf junto && mkdir junto
+            for t in piezas/*-"$c"-*.tar.gz; do tar -C junto -xzf "$t"; done
+            cat junto/VERSION-*.txt | sort > "piezas/VERSIONES-$c.txt"
+            # El paquete «todo junto» solo si están las 11 fuentes.
+            if [ "$(ls junto/VERSION-*.txt | wc -l)" = 11 ]; then
+              cp "piezas/VERSIONES-$c.txt" junto/VERSIONES.txt
+              tar -C junto -czf "piezas/programas-$c.tar.gz" programas recursos VERSIONES.txt
+            fi
+            { echo; echo "**$c**"; echo '```'; cat "piezas/VERSIONES-$c.txt"; echo '```'; } >> notas.md
+          done
           (cd piezas && sha256sum *.tar.gz > SHA256SUMS)
           TAG="v$(date -u +%Y%m%d-%H%M)"
-          {
-            echo "Programas de radio compilados para dvlink (código oficial de G4KLX, F4FXL y CA6JAU, licencia GPL)."
-            echo
-            echo "Versiones (Pi Zero W, armv6, trixie):"
-            echo '```'
-            cat junto/armv6/VERSIONES.txt
-            echo '```'
-          } > notas.md
           gh release create "$TAG" piezas/* --repo "$GITHUB_REPOSITORY" --title "Programas $TAG" --notes-file notas.md

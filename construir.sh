@@ -60,5 +60,5 @@ case "$FUENTE" in
 esac
 
 # Qué versión se ha compilado (para la web de dvlink y para volver atrás).
-printf '%s %s\n' "$FUENTE" "$(git -C "$DIR" log -1 --format='%h %cs')" > "$DESTINO/VERSION-$FUENTE.txt"
+printf '%s %s\n' "$FUENTE" "$(git -C "$DIR" log -1 --abbrev=7 --format='%h %cs')" > "$DESTINO/VERSION-$FUENTE.txt"
 cat "$DESTINO/VERSION-$FUENTE.txt"
