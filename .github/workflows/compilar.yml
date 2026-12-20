@@ -175,6 +175,8 @@ jobs:
           if [ "${{ matrix.arq }}" = armv6 ]; then
             # Comprobar que de verdad son para ARMv6 (Pi Zero W y Pi 1).
             for f in salida/programas/*; do
+              # Estos dos llevan dentro el programa de la MD-380 (solo Pi 2, 3 y 4).
+              case "$f" in */DMR2P25|*/P252DMR) continue ;; esac
               readelf -A "$f" | grep -q 'Tag_CPU_arch: v6' || { echo "$f no es ARMv6"; exit 1; }
             done
           fi

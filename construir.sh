@@ -55,6 +55,28 @@ case "$FUENTE" in
 		;;
 	MMDVM_CM)
 		for p in YSF2DMR DMR2YSF YSF2NXDN YSF2P25 DMR2NXDN NXDN2DMR; do hacer "$DIR/$p" "$p"; done
+		# DMR2P25 y P252DMR pasan la voz de un sistema a otro con el programa
+		# interno de la emisora MD-380, que solo funciona en ARM de 32 bits
+		# con procesador ARMv7 o más (Pi 2, 3 y 4 con sistema de 32 bits,
+		# también Raspberry Pi OS de 32 bits). En Pi Zero y Pi 1 no arrancan:
+		# DvLink no los ofrece allí. Si algo falla, se sigue sin ellos.
+		if [ "$(dpkg --print-architecture)" = armhf ]; then
+			if (
+				# (dentro de un «if» bash no para solo con los fallos: «|| exit 1»)
+				DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends wget >/dev/null || exit 1
+				for v in md380_vocoder imbe_vocoder; do
+					git clone -q --depth 1 "https://github.com/nostar/$v" "$CODIGO/$v" || exit 1
+					make -s -C "$CODIGO/$v" >/dev/null || exit 1
+					make -s -C "$CODIGO/$v" install >/dev/null || exit 1
+				done
+				for p in DMR2P25 P252DMR; do hacer "$DIR/$p" "$p"; done
+			); then
+				echo "== DMR2P25 y P252DMR listos"
+			else
+				echo "AVISO: no se han podido compilar DMR2P25 ni P252DMR; sigo sin ellos" >&2
+				rm -f "$DESTINO/programas/DMR2P25" "$DESTINO/programas/P252DMR"
+			fi
+		fi
 		;;
 	*) echo "fuente desconocida: $FUENTE" >&2; exit 1 ;;
 esac
