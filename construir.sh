@@ -33,7 +33,10 @@ hacer() { # carpeta programa [nombre-final]
 }
 
 case "$FUENTE" in
-	MMDVMHost) hacer "$DIR" MMDVM-Host ;;
+	MMDVMHost)
+		hacer "$DIR" MMDVM-Host
+		cp "$DIR/RSSI.dat" "$DESTINO/recursos/RSSI.dat"
+		;;
 	DMRGateway)
 		hacer "$DIR" DMRGateway
 		cp -r "$DIR/Audio" "$DESTINO/recursos/DMRGateway-Audio"
