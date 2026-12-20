@@ -5,7 +5,7 @@ Programas de radio **de terceros** que usa dvlink 2.0, compilados para cada tipo
 | Programa | Autor | Código | Licencia |
 |---|---|---|---|
 | MMDVMHost, DMRGateway, YSFClients, P25Clients, NXDNClients, DAPNETGateway, APRSGateway, Display-Driver, MMDVMCal, DStarGateway | Jonathan Naylor G4KLX (DStarGateway: Geoffrey Merck F4FXL) | https://github.com/g4klx | GPL-2.0 |
-| MMDVM_CM (puentes YSF2DMR, DMR2YSF, YSF2NXDN, YSF2P25, DMR2NXDN) | Andy Uribe CA6JAU | https://github.com/juribeparada/MMDVM_CM | GPL-2.0 |
+| MMDVM_CM (puentes YSF2DMR, DMR2YSF, YSF2NXDN, YSF2P25, DMR2NXDN, NXDN2DMR) | Andy Uribe CA6JAU | https://github.com/juribeparada/MMDVM_CM | GPL-2.0 |
 
 ## Cómo se compila
 

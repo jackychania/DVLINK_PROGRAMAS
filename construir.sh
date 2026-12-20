@@ -54,7 +54,7 @@ case "$FUENTE" in
 		cp -r "$DIR/Data" "$DESTINO/recursos/DStarGateway-Data"
 		;;
 	MMDVM_CM)
-		for p in YSF2DMR DMR2YSF YSF2NXDN YSF2P25 DMR2NXDN; do hacer "$DIR/$p" "$p"; done
+		for p in YSF2DMR DMR2YSF YSF2NXDN YSF2P25 DMR2NXDN NXDN2DMR; do hacer "$DIR/$p" "$p"; done
 		;;
 	*) echo "fuente desconocida: $FUENTE" >&2; exit 1 ;;
 esac
