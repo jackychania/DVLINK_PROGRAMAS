@@ -75,6 +75,11 @@ case "$FUENTE" in
 					echo "== MD-380: uso los ficheros de la carpeta md380/"
 					cp "$MD380/md380fw.img" "$MD380/md380ram.img" "$CODIGO/md380_vocoder/"
 					sed -i '/wget /d' "$CODIGO/md380_vocoder/Makefile"
+				else
+					# La web de la MD-380 a veces no contesta: como mucho 3
+					# intentos de 30 segundos, y si no, se sigue sin los puentes
+					# (si no, wget reintenta sin fin y la compilación se atasca).
+					sed -i 's/wget /wget --tries=3 --timeout=30 /' "$CODIGO/md380_vocoder/Makefile"
 				fi
 				for v in md380_vocoder imbe_vocoder; do
 					make -s -C "$CODIGO/$v" >/dev/null || exit 1
