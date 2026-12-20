@@ -167,6 +167,7 @@ jobs:
           sudo mount --bind /proc raiz/proc
           sudo mount --bind /dev raiz/dev
           sudo mkdir -p raiz/tmp && sudo cp construir.sh raiz/tmp/construir.sh
+          sudo cp -r md380 raiz/tmp/md380
           sudo chroot raiz /bin/bash /tmp/construir.sh "${{ matrix.fuente }}" /tmp/salida
           sudo umount raiz/dev raiz/proc
           mkdir -p salida

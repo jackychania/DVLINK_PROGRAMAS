@@ -14,6 +14,7 @@ set -euo pipefail
 FUENTE="$1"
 DESTINO="$2"
 CODIGO="${CODIGO:-/tmp/fuentes}"
+MD380="${MD380:-/tmp/md380}" # programa de la MD-380 (ver md380/LEEME.md)
 HILOS="$(nproc)"
 mkdir -p "$DESTINO/programas" "$DESTINO/recursos" "$CODIGO"
 
@@ -66,6 +67,16 @@ case "$FUENTE" in
 				DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends wget >/dev/null || exit 1
 				for v in md380_vocoder imbe_vocoder; do
 					git clone -q --depth 1 "https://github.com/nostar/$v" "$CODIGO/$v" || exit 1
+				done
+				# El programa de la MD-380 (md380fw.img y md380ram.img): si están
+				# en la carpeta md380/ de este repositorio se usan esos; si no, se
+				# descargan de la web de siempre (dudetronics.com).
+				if [ -s "$MD380/md380fw.img" ] && [ -s "$MD380/md380ram.img" ]; then
+					echo "== MD-380: uso los ficheros de la carpeta md380/"
+					cp "$MD380/md380fw.img" "$MD380/md380ram.img" "$CODIGO/md380_vocoder/"
+					sed -i '/wget /d' "$CODIGO/md380_vocoder/Makefile"
+				fi
+				for v in md380_vocoder imbe_vocoder; do
 					make -s -C "$CODIGO/$v" >/dev/null || exit 1
 					make -s -C "$CODIGO/$v" install >/dev/null || exit 1
 				done
@@ -73,7 +84,8 @@ case "$FUENTE" in
 			); then
 				echo "== DMR2P25 y P252DMR listos"
 			else
-				echo "AVISO: no se han podido compilar DMR2P25 ni P252DMR; sigo sin ellos" >&2
+				echo "AVISO: no se han podido compilar DMR2P25 ni P252DMR; sigo sin ellos." >&2
+				echo "AVISO: si falla la descarga de la MD-380, pon md380fw.img y md380ram.img en la carpeta md380/ del repositorio (ver md380/LEEME.md)." >&2
 				rm -f "$DESTINO/programas/DMR2P25" "$DESTINO/programas/P252DMR"
 			fi
 		fi
