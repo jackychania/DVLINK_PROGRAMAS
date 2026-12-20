@@ -144,6 +144,9 @@ jobs:
     needs: [plan, raiz]
     if: always() && needs.plan.outputs.hay == 'true' && needs.raiz.result != 'cancelled'
     runs-on: ${{ matrix.maquina }}
+    # Si una pieza se queda colgada (pasó con armv7-trixie · MMDVM_CM el 20/12),
+    # falla a los 45 minutos y no bloquea las siguientes compilaciones.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matriz) }}
