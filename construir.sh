@@ -38,6 +38,10 @@ case "$FUENTE" in
 		cp "$DIR/RSSI.dat" "$DESTINO/recursos/RSSI.dat"
 		;;
 	DMRGateway)
+		# Las redes DMR (ADN, BrandMeister...) ven «DvLink 2.0» como programa en
+		# vez de la fecha de DMRGateway. El tipo sigue siendo «MMDVM».
+		grep -q 'url.c_str(), VERSION, "MMDVM")' "$DIR/DMRGateway.cpp" || { echo "DMRGateway ha cambiado: revisar el parche de DvLink"; exit 1; }
+		sed -i 's/url.c_str(), VERSION, "MMDVM")/url.c_str(), "DvLink 2.0", "MMDVM")/' "$DIR/DMRGateway.cpp"
 		hacer "$DIR" DMRGateway
 		cp -r "$DIR/Audio" "$DESTINO/recursos/DMRGateway-Audio"
 		;;
