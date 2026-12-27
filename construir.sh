@@ -93,7 +93,14 @@ case "$FUENTE" in
 					make -s -C "$CODIGO/$v" >/dev/null || exit 1
 					make -s -C "$CODIGO/$v" install >/dev/null || exit 1
 				done
-				for p in DMR2P25 P252DMR; do hacer "$DIR/$p" "$p"; done
+				# El programa de la MD-380 está hecho para una dirección fija de
+				# memoria: con «PIE» (lo normal hoy al compilar) compila bien,
+				# pero se cierra en cuanto entra voz (comprobado el 27/12/2026).
+				for p in DMR2P25 P252DMR; do
+					sed -i '/^CFLAGS/s/$/ -fno-pie -no-pie/' "$DIR/$p/Makefile"
+					hacer "$DIR/$p" "$p"
+					readelf -h "$DESTINO/programas/$p" | grep -q 'Type: *EXEC' || { echo "$p ha salido como PIE" >&2; exit 1; }
+				done
 			); then
 				echo "== DMR2P25 y P252DMR listos"
 			else
