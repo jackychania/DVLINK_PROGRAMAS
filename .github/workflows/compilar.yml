@@ -201,12 +201,18 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: piezas
-          merge-multiple: true
-      - name: Código y programas, cada uno en su carpeta
+      - name: Programas y código, todo en la misma carpeta
         run: |
-          # Con el código se sube también la carpeta de la que sale.
-          find piezas -mindepth 2 -name "*.tar.gz" -exec mv -t piezas {} +
+          set -euo pipefail
+          # Cada combinación trae su copia del código, con el mismo nombre: se ponen
+          # de una en una. Descargándolas ya juntas se escribían a la vez, una
+          # encima de otra, y salían ficheros dañados (28/12/2026).
+          find piezas -mindepth 2 -name "*.tar.gz" | sort | while read -r f; do mv -f "$f" piezas/; done
           find piezas -mindepth 1 -type d -empty -delete
+          for f in piezas/*.tar.gz; do
+            [ -e "$f" ] || continue
+            gzip -t "$f" && tar -tzf "$f" >/dev/null || { echo "$f está dañado"; exit 1; }
+          done
       - name: Juntar y publicar
         env:
           GH_TOKEN: ${{ github.token }}
