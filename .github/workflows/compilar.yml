@@ -169,8 +169,7 @@ jobs:
           sudo cp /etc/resolv.conf raiz/etc/resolv.conf
           sudo mount --bind /proc raiz/proc
           sudo mount --bind /dev raiz/dev
-          sudo mkdir -p raiz/tmp && sudo cp construir.sh raiz/tmp/construir.sh
-          sudo cp -r md380 raiz/tmp/md380
+          sudo mkdir -p raiz/tmp && sudo cp construir.sh LICENSE raiz/tmp/
           sudo chroot raiz /bin/bash /tmp/construir.sh "${{ matrix.fuente }}" /tmp/salida
           sudo umount raiz/dev raiz/proc
           mkdir -p salida
@@ -179,18 +178,19 @@ jobs:
           if [ "${{ matrix.arq }}" = armv6 ]; then
             # Comprobar que de verdad son para ARMv6 (Pi Zero W y Pi 1).
             for f in salida/programas/*; do
-              # Estos dos llevan dentro el programa de la MD-380 (solo Pi 2, 3 y 4).
-              case "$f" in */DMR2P25|*/P252DMR) continue ;; esac
               readelf -A "$f" | grep -q 'Tag_CPU_arch: v6' || { echo "$f no es ARMv6"; exit 1; }
             done
           fi
           file salida/programas/*
           commit=$(awk '{print $2}' salida/VERSION-*.txt)
+          mkdir -p codigo && mv salida/codigo/* codigo/ && rmdir salida/codigo
           tar -C salida -czf "${{ matrix.fuente }}-${{ matrix.combo }}-$commit.tar.gz" .
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.combo }}-${{ matrix.fuente }}
-          path: ${{ matrix.fuente }}-${{ matrix.combo }}-*.tar.gz
+          path: |
+            ${{ matrix.fuente }}-${{ matrix.combo }}-*.tar.gz
+            codigo/*.tar.gz
 
   publicar:
     name: Publicar
@@ -202,6 +202,11 @@ jobs:
         with:
           path: piezas
           merge-multiple: true
+      - name: Código y programas, cada uno en su carpeta
+        run: |
+          # Con el código se sube también la carpeta de la que sale.
+          find piezas -mindepth 2 -name "*.tar.gz" -exec mv -t piezas {} +
+          find piezas -mindepth 1 -type d -empty -delete
       - name: Juntar y publicar
         env:
           GH_TOKEN: ${{ github.token }}
@@ -209,7 +214,8 @@ jobs:
           set -euo pipefail
           ls piezas/*.tar.gz >/dev/null 2>&1 || { echo "Nada que publicar"; exit 0; }
           : > notas.md
-          echo "Programas de radio compilados para dvlink (código oficial de G4KLX, F4FXL y CA6JAU, licencia GPL)." >> notas.md
+          echo "Programas de radio compilados para dvlink a partir del código de G4KLX, F4FXL y CA6JAU. Licencia GPL-2.0, sin garantía: el texto va en cada paquete (recursos/licencia-…)." >> notas.md
+          echo "El código exacto de cada programa está aquí mismo, en los ficheros codigo-…tar.gz. DMRGateway lleva un cambio de DvLink, explicado en el README." >> notas.md
           for c in armv6-trixie armv6-bookworm armv7-trixie armv7-bookworm arm64-trixie arm64-bookworm amd64-trixie amd64-bookworm; do
             ls piezas/*-"$c"-*.tar.gz >/dev/null 2>&1 || continue
             rm -rf junto && mkdir junto
