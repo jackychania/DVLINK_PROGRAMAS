@@ -92,8 +92,14 @@ case "$FUENTE" in
 		hacer "$DIR/YSFGateway" YSFGateway
 		hacer "$DIR/DGIdGateway" DGIdGateway
 		;;
-	P25Clients) hacer "$DIR/P25Gateway" P25Gateway ;;
-	NXDNClients) hacer "$DIR/NXDNGateway" NXDNGateway ;;
+	P25Clients)
+		hacer "$DIR/P25Gateway" P25Gateway
+		cp -r "$DIR/P25Gateway/Audio" "$DESTINO/recursos/P25Gateway-Audio"
+		;;
+	NXDNClients)
+		hacer "$DIR/NXDNGateway" NXDNGateway
+		cp -r "$DIR/NXDNGateway/Audio" "$DESTINO/recursos/NXDNGateway-Audio"
+		;;
 	DAPNETGateway) hacer "$DIR" DAPNETGateway ;;
 	APRSGateway) hacer "$DIR" APRSGateway ;;
 	Display-Driver) hacer "$DIR" MMDVM-Display ;;
