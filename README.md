@@ -32,7 +32,7 @@ Los demás se compilan tal como los publica su autor. DMR2P25 y P252DMR, de MMDV
   - `programas-ARQ-SISTEMA.tar.gz`: todo junto (carpetas `programas/` y `recursos/`), cuando se han compilado las 11 fuentes.
   - `codigo-FUENTE-COMMIT.tar.gz`: el código con el que se ha compilado.
   - `SHA256SUMS` y `VERSIONES-ARQ-SISTEMA.txt` (versión de cada programa).
-- Cada día a las 02:17 UTC mira si los autores han cambiado algo y solo compila lo nuevo. A mano («Run workflow») se puede marcar «todo» para recompilarlo todo.
+- Cada lunes de madrugada (domingo, 23:17 UTC) mira si los autores han cambiado algo y solo compila lo nuevo. Para algo urgente, a mano cualquier día: [«Run workflow»](https://github.com/jackychania/DVLINK_PROGRAMAS/actions/workflows/compilar.yml). Ahí se puede marcar «todo» para recompilarlo todo.
 
 | Combinación | Para qué máquina | Cómo se compila |
 |---|---|---|

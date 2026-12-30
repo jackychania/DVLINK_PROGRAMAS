@@ -8,9 +8,9 @@
 #  - arm64-*: Raspberry Pi OS / Debian de 64 bits. Máquina ARM de GitHub.
 #  - amd64-*: PC normal con Debian.
 #
-# Cada día mira si los autores han cambiado algo: solo compila lo que no
-# está ya publicado (fuente + combinación + commit). A mano, con «todo»,
-# lo recompila todo.
+# Cada lunes de madrugada mira si los autores han cambiado algo: solo compila
+# lo que no está ya publicado (fuente + combinación + commit). Para algo
+# urgente, a mano («Run workflow») cualquier día; con «todo», lo recompila todo.
 #
 # Nombre de cada pieza: FUENTE-ARQ-SISTEMA-COMMIT.tar.gz
 name: Compilar programas
@@ -23,7 +23,9 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: "17 2 * * *"
+    # Domingo 23:17 UTC: lunes 0:17 en España (1:17 en verano). GitHub suele
+    # empezar varias horas tarde; así sigue cayendo en la madrugada del lunes.
+    - cron: "17 23 * * 0"
   push:
     branches: [main]
     paths: [construir.sh, .github/workflows/compilar.yml]
