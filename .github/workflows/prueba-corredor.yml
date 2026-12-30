@@ -1,0 +1,5 @@
+name: Prueba corta (temporal)
+on: { push: { branches: ['claude/project-thread-9l1tan'] } }
+permissions: {}
+jobs:
+  a: { runs-on: ubuntu-latest, timeout-minutes: 2, steps: [ { run: 'echo hola' } ] }
