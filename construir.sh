@@ -30,6 +30,15 @@ esac
 DIR="$CODIGO/$FUENTE"
 rm -rf "$DIR"
 git clone -q --depth 1 "https://github.com/$REPO" "$DIR"
+
+# Versión fija: se compila esa y no la última del autor. Lo lee también compilar.yml.
+# El 30/12/2026 el autor añadió dPMR a MMDVMHost (3.367 líneas): no entra sin probarlo antes.
+# FIJO MMDVMHost c0fde1d4252dfd75b849b92e86dd7d6a7e265b13
+FIJO="$(sed -n "s/^# FIJO $FUENTE //p" "$0")"
+if [ -n "$FIJO" ]; then
+	git -C "$DIR" fetch -q --depth 1 origin "$FIJO"
+	git -C "$DIR" checkout -q "$FIJO"
+fi
 COMMIT="$(git -C "$DIR" log -1 --abbrev=7 --format=%h)"
 
 # Cambios de DvLink: antes de guardar el código, para que los lleve. Cada fichero

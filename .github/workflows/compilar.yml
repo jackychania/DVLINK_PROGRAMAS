@@ -49,6 +49,7 @@ jobs:
       matriz: ${{ steps.plan.outputs.matriz }}
       hay: ${{ steps.plan.outputs.hay }}
     steps:
+      - uses: actions/checkout@v4
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,6 +68,8 @@ jobs:
           for f in $FUENTES; do
             case "$f" in MMDVM_CM) repo=juribeparada/MMDVM_CM ;; *) repo="g4klx/$f" ;; esac
             commit=$(git ls-remote "https://github.com/$repo" HEAD | cut -c1-7)
+            fijo=$(sed -n "s/^# FIJO $f //p" construir.sh | cut -c1-7)
+            [ -z "$fijo" ] || commit=$fijo
             for c in $COMBOS; do
               if [ "$TODO" != true ] && grep -qx "$f-$c-$commit.tar.gz" hechas.txt; then continue; fi
               arq=${c%%-*}; sis=${c#*-}
