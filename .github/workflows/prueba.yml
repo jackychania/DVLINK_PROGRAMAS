@@ -1,0 +1,52 @@
+# Solo en esta rama: compila MMDVMHost para probarlo, sin publicar nada. Se borra al acabar.
+name: Prueba sin publicar
+on:
+  push:
+    branches: [claude/project-thread-v1ompa]
+    paths: [construir.sh, .github/workflows/prueba.yml]
+permissions:
+  contents: write
+jobs:
+  compilar:
+    name: ${{ matrix.combo }}
+    runs-on: ${{ matrix.maquina }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { combo: armv6-bookworm, maquina: ubuntu-24.04 }
+          - { combo: armv7-bookworm, maquina: ubuntu-24.04 }
+          - { combo: arm64-bookworm, maquina: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: raiz.tar
+          key: raiz-${{ matrix.combo }}-2
+          fail-on-cache-miss: true
+      - uses: docker/setup-qemu-action@v3
+        if: startsWith(matrix.combo, 'armv')
+        with:
+          platforms: arm
+      - name: Compilar
+        run: |
+          set -euo pipefail
+          mkdir raiz && sudo tar -C raiz -xpf raiz.tar
+          sudo rm -f raiz/etc/resolv.conf
+          sudo cp /etc/resolv.conf raiz/etc/resolv.conf
+          sudo mount --bind /proc raiz/proc
+          sudo mount --bind /dev raiz/dev
+          sudo mkdir -p raiz/tmp && sudo cp construir.sh LICENSE raiz/tmp/
+          sudo chroot raiz /bin/bash /tmp/construir.sh MMDVMHost /tmp/salida
+          sudo chroot raiz strip /tmp/salida/programas/MMDVM-Host
+          sudo umount raiz/dev raiz/proc
+          sudo cp raiz/tmp/salida/programas/MMDVM-Host "prueba/MMDVM-Host-${{ matrix.combo }}"
+          sudo chown "$USER" prueba/*
+          cat raiz/tmp/salida/VERSION-*.txt; readelf -A prueba/MMDVM-Host-${{ matrix.combo }} | grep CPU_arch || true
+      - name: Dejarlo en la rama
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "prueba/MMDVM-Host-${{ matrix.combo }}"; git commit -qm "Prueba: MMDVM-Host ${{ matrix.combo }}"
+          for i in 1 2 3 4 5 6; do git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && exit 0; sleep $((i*3)); done; exit 1

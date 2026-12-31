@@ -62,8 +62,14 @@ case "$FUENTE" in
 			-e '/^const unsigned int NO_HEADERS_SIMPLEX = 8U;/a #define DVLINK_COLA (m_duplex ? 0U : m_queue.dataSize() / (DMR_FRAME_LENGTH_BYTES + 3U) + m_modem->getDMRQueue2())' "$S"
 		sed -i '/^	bool hasDMRSpace2() const;/a \	unsigned int getDMRQueue2() const;' "$M.h"
 		sed -i 's/^bool CModem::hasDMRSpace2() const/unsigned int CModem::getDMRQueue2() const\n{\n	return m_txDMRData2.dataSize() \/ (DMR_FRAME_LENGTH_BYTES + 5U);\n}\n\n&/' "$M.cpp"
-		CAMBIOS="DMRSlot.cpp y Modem.cpp/.h, cambiados por DvLink el 31/12/2026: en símplex, una pasada que llega con la anterior aún en cola no vuelve a añadir el colchón entero."
-		sed -i "1i // $CAMBIOS" "$S" "$M.cpp" "$M.h"
+		# Si la placa se calla a mitad de una respuesta, el programa se quedaba esperando el
+		# resto para siempre: ni emitía, ni se quejaba, ni se cerraba. Ahora espera medio
+		# segundo, tira ese trozo y sigue (CModem::getResponse empieza de nuevo).
+		U="$DIR/UARTController.cpp"
+		[ "$(grep -c 'n = ::select(m_fd + 1, &fds, nullptr, nullptr, nullptr);' "$U")" = 1 ] || { echo "MMDVMHost ha cambiado: revisar el parche de DvLink"; exit 1; }
+		sed -i 's/^\t\t\tn = ::select(m_fd + 1, &fds, nullptr, nullptr, nullptr);/\t\t\tstruct timeval tv;\n\t\t\ttv.tv_sec  = 0;\n\t\t\ttv.tv_usec = 500000;\n\t\t\tn = ::select(m_fd + 1, \&fds, nullptr, nullptr, \&tv);\n\t\t\tif (n == 0) {\n\t\t\t\tLogError("The modem stopped halfway through a reply");\n\t\t\t\treturn -1;\n\t\t\t}/' "$U"
+		CAMBIOS="DMRSlot.cpp, Modem.cpp/.h y UARTController.cpp, cambiados por DvLink el 31/12/2026: en símplex, una pasada que llega con la anterior aún en cola no vuelve a añadir el colchón entero, y no se queda esperando para siempre si la placa contesta a medias."
+		sed -i "1i // $CAMBIOS" "$S" "$M.cpp" "$M.h" "$U"
 		;;
 esac
 
