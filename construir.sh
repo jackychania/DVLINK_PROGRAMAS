@@ -34,6 +34,10 @@ git clone -q --depth 1 "https://github.com/$REPO" "$DIR"
 # Versión fija: se compila esa y no la última del autor. Lo lee también compilar.yml.
 # El 30/12/2026 el autor añadió dPMR a MMDVMHost (3.367 líneas): no entra sin probarlo antes.
 # FIJO MMDVMHost c0fde1d4252dfd75b849b92e86dd7d6a7e265b13
+# Al subir este fichero a main, compilar.yml rehace solo las fuentes de la línea REHACER
+# (separadas por espacios; «todo» las rehace todas). Cada fuente rehecha se descarga de
+# nuevo en todas las Raspberry: poner aquí solo las que cambian.
+# REHACER MMDVMHost
 FIJO="$(sed -n "s/^# FIJO $FUENTE //p" "$0")"
 if [ -n "$FIJO" ]; then
 	git -C "$DIR" fetch -q --depth 1 origin "$FIJO"

@@ -53,11 +53,15 @@ jobs:
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          TODO: ${{ github.event_name == 'push' || inputs.todo == true }}
+          TODO: ${{ inputs.todo == true }}
+          SUBIDA: ${{ github.event_name == 'push' }}
         run: |
           set -euo pipefail
           FUENTES="MMDVMHost DMRGateway YSFClients P25Clients NXDNClients DAPNETGateway APRSGateway Display-Driver MMDVMCal DStarGateway MMDVM_CM"
           COMBOS="armv6-trixie armv6-bookworm armv7-trixie armv7-bookworm arm64-trixie arm64-bookworm amd64-trixie amd64-bookworm"
+          # Al subir un cambio: solo las fuentes de la línea REHACER de construir.sh.
+          REHACER=""
+          [ "$SUBIDA" != true ] || REHACER=" $(sed -n 's/^# REHACER //p' construir.sh) "
           # Piezas ya publicadas.
           : > hechas.txt
           for p in 1 2 3 4 5 6 7 8 9 10; do
@@ -71,7 +75,8 @@ jobs:
             fijo=$(sed -n "s/^# FIJO $f //p" construir.sh | cut -c1-7)
             [ -z "$fijo" ] || commit=$fijo
             for c in $COMBOS; do
-              if [ "$TODO" != true ] && grep -qx "$f-$c-$commit.tar.gz" hechas.txt; then continue; fi
+              case "$REHACER" in *" $f "*|*" todo "*) rehacer=true ;; *) rehacer=$TODO ;; esac
+              if [ "$rehacer" != true ] && grep -qx "$f-$c-$commit.tar.gz" hechas.txt; then continue; fi
               arq=${c%%-*}; sis=${c#*-}
               case "$arq" in arm64) maq=ubuntu-24.04-arm ;; *) maq=ubuntu-24.04 ;; esac
               [ $primero = 1 ] || echo ',' >> matriz.json; primero=0
