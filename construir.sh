@@ -45,6 +45,26 @@ case "$FUENTE" in
 		CAMBIOS="DMRGateway.cpp, cambiado por DvLink el 22/12/2026: a las redes DMR que no son BrandMeister se presenta como «DvLink 2.0»."
 		sed -i "1i // $CAMBIOS" "$DIR/DMRGateway.cpp"
 		;;
+	MMDVMHost)
+		# En símplex, cada pasada que llega de la red mete delante el colchón entero
+		# (720 ms) y ocho cabeceras, aunque la anterior siga saliendo por la antena. Con
+		# pausas cortas se hace cola y el walkie acaba hasta 10 segundos por detrás
+		# (visto el 31/12/2026). Aquí se cuenta lo que ya espera (DVLINK_COLA, en tramas
+		# de 60 ms) y solo se completa lo que falte. En dúplex la cola se vacía en cada
+		# pasada: sigue igual.
+		S="$DIR/DMRSlot.cpp" M="$DIR/Modem"
+		[ "$(grep -c 'for (unsigned int i = 0U; i < m_jitterSlots; i++)' "$S")" = 3 ] && [ "$(grep -c 'for (unsigned int i = 0U; i < NO_HEADERS_SIMPLEX; i++)' "$S")" = 3 ] &&
+			grep -q '^#include <algorithm>' "$S" && grep -q '^const unsigned int NO_HEADERS_SIMPLEX = 8U;' "$S" &&
+			grep -q '^	bool hasDMRSpace2() const;' "$M.h" && grep -q '^bool CModem::hasDMRSpace2() const' "$M.cpp" &&
+			grep -q 'm_txDMRData2.freeSpace() / (DMR_FRAME_LENGTH_BYTES + 4U)' "$M.cpp" || { echo "MMDVMHost ha cambiado: revisar el parche de DvLink"; exit 1; }
+		sed -i -e 's/for (unsigned int i = 0U; i < m_jitterSlots; i++)/for (unsigned int i = DVLINK_COLA; i < m_jitterSlots; i++)/' \
+			-e 's/for (unsigned int i = 0U; i < NO_HEADERS_SIMPLEX; i++)/for (unsigned int i = std::min(DVLINK_COLA - std::min(DVLINK_COLA, m_jitterSlots), NO_HEADERS_SIMPLEX - 2U); i < NO_HEADERS_SIMPLEX; i++)/' \
+			-e '/^const unsigned int NO_HEADERS_SIMPLEX = 8U;/a #define DVLINK_COLA (m_duplex ? 0U : m_queue.dataSize() / (DMR_FRAME_LENGTH_BYTES + 3U) + m_modem->getDMRQueue2())' "$S"
+		sed -i '/^	bool hasDMRSpace2() const;/a \	unsigned int getDMRQueue2() const;' "$M.h"
+		sed -i 's/^bool CModem::hasDMRSpace2() const/unsigned int CModem::getDMRQueue2() const\n{\n	return m_txDMRData2.dataSize() \/ (DMR_FRAME_LENGTH_BYTES + 5U);\n}\n\n&/' "$M.cpp"
+		CAMBIOS="DMRSlot.cpp y Modem.cpp/.h, cambiados por DvLink el 31/12/2026: en símplex, una pasada que llega con la anterior aún en cola no vuelve a añadir el colchón entero."
+		sed -i "1i // $CAMBIOS" "$S" "$M.cpp" "$M.h"
+		;;
 esac
 
 # Licencia y código.
