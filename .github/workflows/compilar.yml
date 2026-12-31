@@ -226,7 +226,7 @@ jobs:
           ls piezas/*.tar.gz >/dev/null 2>&1 || { echo "Nada que publicar"; exit 0; }
           : > notas.md
           echo "Programas de radio compilados para dvlink a partir del código de G4KLX, F4FXL y CA6JAU. Licencia GPL-2.0, sin garantía: el texto va en cada paquete (recursos/licencia-…)." >> notas.md
-          echo "El código exacto de cada programa está aquí mismo, en los ficheros codigo-…tar.gz. DMRGateway lleva un cambio de DvLink, explicado en el README." >> notas.md
+          echo "El código exacto de cada programa está aquí mismo, en los ficheros codigo-…tar.gz. DMRGateway y MMDVMHost llevan cambios de DvLink, explicados en el README." >> notas.md
           for c in armv6-trixie armv6-bookworm armv7-trixie armv7-bookworm arm64-trixie arm64-bookworm amd64-trixie amd64-bookworm; do
             ls piezas/*-"$c"-*.tar.gz >/dev/null 2>&1 || continue
             rm -rf junto && mkdir junto

@@ -14,6 +14,8 @@ Estos programas son libres, con licencia **GNU GPL versión 2** ([LICENSE](LICEN
 | Programa | Cambio | Desde |
 |---|---|---|
 | DMRGateway | Se presenta como «DvLink 2.0» a las redes DMR que no son BrandMeister | 22/12/2026 |
+| MMDVMHost | En DMR, la voz guardada ya no se acumula de un cambio al siguiente | 31/12/2026 |
+| MMDVMHost | Si la placa se corta a media respuesta, no se queda esperando: sigue a los 0,5 segundos | 31/12/2026 |
 
 Los demás se compilan tal como los publica su autor. DMR2P25 y P252DMR, de MMDVM_CM, no se compilan aquí: llevan dentro el programa de una emisora de licencia desconocida.
 
