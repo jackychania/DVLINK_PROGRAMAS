@@ -1,0 +1,20 @@
+# Publica los dos programas de M17, ya compilados (carpeta m17/ de esta rama). Una sola
+# vez y nunca como «la última»: la de los programas de siempre no cambia.
+name: M17, publicar
+on:
+  push:
+    branches: [claude/project-thread-i9j98w]
+    paths: [.github/workflows/m17-publicar.yml, "m17/**"]
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd m17 && sha256sum -c SHA256SUMS
+          gh release create m17-20270102 ./*.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --target main --latest=false --title "M17 (9b0c0ec y ed1a12e)" --notes-file NOTAS.md
